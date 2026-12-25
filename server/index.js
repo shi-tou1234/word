@@ -1,5 +1,6 @@
 
 const express = require('express');
+const { createTranslationLookup } = require('./translation-lookup');
 const cors = require('cors');
 const axios = require('axios');
 const cheerio = require('cheerio');
@@ -81,13 +82,8 @@ app.get('/api/distractors', (req, res) => {
 
 
 
-app.get('/api/translate', async (req, res) => {
-    const word = req.query.word;
-    if (!word) {
-        return res.status(400).json({ error: 'Word is required' });
-    }
-
-    try {
+const translate = createTranslationLookup(
+    async function fetchTranslation(word) {
         const url = `https://cn.bing.com/dict/search?q=${encodeURIComponent(word)}`;
         // 有界超时：限制连接建立与整体耗时，避免 Bing 上游长时间无响应时请求一直挂起
         // axios 的 timeout 覆盖「连接 + 读取」全过程，signal 作为兜底取消
@@ -201,7 +197,15 @@ app.get('/api/translate', async (req, res) => {
         }
         result.idioms = idioms;
 
-        res.json(result);
+        return result;
+    }
+);
+
+app.get('/api/translate', async (req, res) => {
+    const word = typeof req.query.word === 'string' ? req.query.word.trim() : '';
+    if (!word) return res.status(400).json({ error: 'Word is required' });
+    try {
+        res.json(await translate(word));
     } catch (error) {
         console.error('Translation error:', error);
         res.status(500).json({ error: 'Failed to fetch translation' });
